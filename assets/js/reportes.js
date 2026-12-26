@@ -6,11 +6,30 @@
     const cuadreBox = document.getElementById("cuadre");
     const revisarBox = document.getElementById("revisar-contador");
     const reportType = document.getElementById("report_type");
+    const REPORTS = [
+        { type: "diario", group: "contables", label: "Libro Diario" },
+        { type: "mayor", group: "contables", label: "Libro Mayor" },
+        { type: "comprobacion", group: "contables", label: "Balance De Comprobación" },
+        { type: "compras", group: "fiscales", label: "Libro De Compras" },
+        { type: "ventas", group: "fiscales", label: "Libro De Ventas" },
+        { type: "antiguedad_cxc", group: "fiscales", label: "Antigüedad CxC" },
+        { type: "antiguedad_cxp", group: "fiscales", label: "Antigüedad CxP" },
+        { type: "balance_general", group: "cierre", label: "Balance General" },
+        { type: "estado_resultados", group: "cierre", label: "Estado De Resultados" },
+        { type: "inventarios_balances", group: "cierre", label: "Inventarios Y Balances" },
+        { type: "inpc", group: "inflacion", label: "Índices INPC" },
+        { type: "exportacion", group: "inflacion", label: "Exportación" },
+    ];
+    let currentGroup = "contables";
 
     function showAlert(message, type) {
         alertBox.textContent = message;
         alertBox.className = "alert " + (type === "ok" ? "alert-ok" : "alert-error");
         alertBox.classList.remove("hidden");
+    }
+
+    function reportMeta(type) {
+        return REPORTS.find(function (item) { return item.type === type; }) || REPORTS[0];
     }
 
     function companyQuery() {
@@ -21,7 +40,7 @@
         return format.formatAmount(value, 2);
     }
 
-    function canWriteSnapshot() {
+    function canWriteClosing() {
         const company = api.selectedCompany();
         const role = company ? company.role : "";
         return role === "ADMIN" || role === "CONTADOR";
@@ -37,14 +56,67 @@
         revisarBox.textContent = notes.join(" ");
     }
 
-    function setActiveTab(type) {
-        reportType.value = type;
-        document.querySelectorAll("#report-tabs [data-report]").forEach(function (button) {
-            const active = button.getAttribute("data-report") === type;
+    function fillIndexSelects(indices) {
+        const options = (indices || []).map(function (row) {
+            const iso = String(row.index_date || "").slice(0, 10);
+            return "<option value=\"" + iso + "\">" + format.formatDate(iso) + " — " + format.formatAmount(row.inpc_value, 6) + "</option>";
+        }).join("");
+        document.getElementById("origin_index_date").innerHTML = options;
+        document.getElementById("closing_index_date").innerHTML = options;
+        const closing = document.getElementById("closing_index_date");
+        if (closing.options.length) {
+            closing.selectedIndex = closing.options.length - 1;
+        }
+    }
+
+    function syncFilterVisibility(type) {
+        const isMayor = type === "mayor";
+        const isAging = type === "antiguedad_cxc" || type === "antiguedad_cxp";
+        const isInflation = currentGroup === "inflacion";
+        const isClosing = currentGroup === "cierre";
+        document.getElementById("account-wrap").classList.toggle("hidden", !isMayor);
+        document.getElementById("as-of-wrap").classList.toggle("hidden", !isAging);
+        document.getElementById("origin-wrap").classList.toggle("hidden", !isInflation);
+        document.getElementById("closing-wrap").classList.toggle("hidden", !isInflation);
+        document.getElementById("save-snapshot").classList.toggle("hidden", !isClosing);
+        document.getElementById("run-inflation").classList.toggle("hidden", !isInflation);
+        document.getElementById("save-snapshot").disabled = !canWriteClosing();
+        document.getElementById("run-inflation").disabled = !canWriteClosing();
+    }
+
+    function setActiveGroup(group) {
+        currentGroup = group;
+        document.querySelectorAll("#report-groups [data-group]").forEach(function (button) {
+            const active = button.getAttribute("data-group") === group;
             button.classList.toggle("btn-secondary", !active);
             button.setAttribute("aria-selected", active ? "true" : "false");
         });
-        document.getElementById("save-snapshot").disabled = !canWriteSnapshot();
+        document.querySelectorAll("#report-tabs [data-report]").forEach(function (button) {
+            button.classList.toggle("hidden", button.getAttribute("data-group") !== group);
+        });
+        const visible = REPORTS.filter(function (item) { return item.group === group; });
+        reportType.innerHTML = visible.map(function (item) {
+            return "<option value=\"" + item.type + "\" data-group=\"" + item.group + "\">" + item.label + "</option>";
+        }).join("");
+        const current = reportMeta(reportType.value);
+        const nextType = current.group === group ? current.type : visible[0].type;
+        setActiveTab(nextType);
+    }
+
+    function setActiveTab(type) {
+        const meta = reportMeta(type);
+        if (meta.group !== currentGroup) {
+            currentGroup = meta.group;
+            setActiveGroup(meta.group);
+            return;
+        }
+        reportType.value = meta.type;
+        document.querySelectorAll("#report-tabs [data-report]").forEach(function (button) {
+            const active = button.getAttribute("data-report") === meta.type;
+            button.classList.toggle("btn-secondary", !active);
+            button.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        syncFilterVisibility(meta.type);
     }
 
     async function loadFilters() {
@@ -76,6 +148,11 @@
                 String(now.getMonth() + 1).padStart(2, "0") + "/" +
                 now.getFullYear();
         }
+        const indicesRes = await api.request("inflation/index_list.php?" + companyQuery());
+        if (indicesRes.ok) {
+            fillIndexSelects(indicesRes.data.indices || []);
+        }
+        setActiveGroup(currentGroup || "contables");
         setActiveTab(reportType.value || "diario");
     }
 
@@ -237,6 +314,48 @@
         reportBody.innerHTML = html;
     }
 
+    function renderInpc(data) {
+        document.getElementById("report-title").textContent = "Índices INPC";
+        showRevisar(data.revisar_contador || []);
+        const rows = data.indices || [];
+        fillIndexSelects(rows);
+        cuadreBox.textContent = "Índices cargados: " + rows.length;
+        let html = "<table class=\"table-compact\"><thead><tr><th>Fecha</th><th>INPC</th><th>Fuente</th><th>Notas</th></tr></thead><tbody>";
+        rows.forEach(function (row) {
+            html += "<tr>" +
+                "<td>" + format.formatDate(row.index_date) + "</td>" +
+                "<td>" + format.formatAmount(row.inpc_value, 6) + "</td>" +
+                "<td>" + (row.source_ref || "") + "</td>" +
+                "<td>" + (row.notes || "") + "</td>" +
+                "</tr>";
+        });
+        html += "</tbody></table>";
+        reportBody.innerHTML = html;
+    }
+
+    function renderInflacion(data) {
+        document.getElementById("report-title").textContent = "Ajuste Por Inflación";
+        showRevisar(data.revisar_contador || []);
+        const run = data.run || {};
+        cuadreBox.textContent = "Factor " + format.formatAmount(run.factor, 6) +
+            " · Estado " + (run.status || "") +
+            " · Origen " + format.formatDate(run.origin_index_date) +
+            " · Cierre " + format.formatDate(run.closing_index_date);
+        let html = "<table class=\"table-compact\"><thead><tr><th>Código</th><th>Cuenta</th><th>Monetaria</th><th>Histórico VES</th><th>Reexpresado VES</th><th>Diferencia VES</th></tr></thead><tbody>";
+        (data.lines || []).forEach(function (line) {
+            html += "<tr>" +
+                "<td>" + (line.account_code || "") + "</td>" +
+                "<td class=\"title-case\">" + format.titleCase(line.account_name || "") + "</td>" +
+                "<td>" + (Number(line.is_monetary) === 1 ? "Sí" : "No") + "</td>" +
+                "<td>" + money(line.historical_ves) + "</td>" +
+                "<td>" + money(line.restated_ves) + "</td>" +
+                "<td>" + money(line.difference_ves) + "</td>" +
+                "</tr>";
+        });
+        html += "</tbody></table>";
+        reportBody.innerHTML = html;
+    }
+
     function renderExportacion(data) {
         document.getElementById("report-title").textContent = "Exportación De La Empresa";
         showRevisar(data.revisar_contador || []);
@@ -350,6 +469,11 @@
             if (result.ok) {
                 renderExportacion(result.data);
             }
+        } else if (type === "inpc") {
+            result = await api.request("inflation/index_list.php?" + companyQuery());
+            if (result.ok) {
+                renderInpc(result.data);
+            }
         } else {
             const asOf = format.toIsoDate(document.getElementById("as_of").value);
             const ledger = type === "antiguedad_cxp" ? "CXP" : "CXC";
@@ -367,6 +491,11 @@
         }
     }
 
+    document.querySelectorAll("#report-groups [data-group]").forEach(function (button) {
+        button.addEventListener("click", function () {
+            setActiveGroup(button.getAttribute("data-group"));
+        });
+    });
     document.querySelectorAll("#report-tabs [data-report]").forEach(function (button) {
         button.addEventListener("click", function () {
             setActiveTab(button.getAttribute("data-report"));
@@ -382,8 +511,31 @@
     document.getElementById("export-xlsx").addEventListener("click", function () {
         downloadReport("XLSX");
     });
+    document.getElementById("run-inflation").addEventListener("click", async function () {
+        if (!canWriteClosing()) {
+            showAlert("El rol no autoriza ejecutar el ajuste por inflación.", "error");
+            return;
+        }
+        const result = await api.request("inflation/run.php", {
+            method: "POST",
+            body: {
+                company_id: api.selectedCompanyId(),
+                period_id: document.getElementById("period_id").value,
+                origin_index_date: document.getElementById("origin_index_date").value,
+                closing_index_date: document.getElementById("closing_index_date").value,
+            },
+        });
+        if (!result.ok) {
+            showAlert(result.data.error || "No se pudo ejecutar el ajuste por inflación.", "error");
+            return;
+        }
+        renderInflacion(result.data);
+        showAlert(result.data.idempotent_replay
+            ? "El ajuste por inflación de este período ya estaba calculado."
+            : "Ajuste por inflación calculado.", "ok");
+    });
     document.getElementById("save-snapshot").addEventListener("click", async function () {
-        if (!canWriteSnapshot()) {
+        if (!canWriteClosing()) {
             showAlert("El rol no autoriza guardar el snapshot de cierre.", "error");
             return;
         }

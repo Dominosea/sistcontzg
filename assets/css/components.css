@@ -473,3 +473,56 @@ th {
         align-items: end;
     }
 }
+
+.report-panel {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.report-groups,
+.report-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.report-groups .btn,
+.report-tabs .btn {
+    flex: 1 1 10.5rem;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.2;
+    height: auto;
+    min-height: 35px;
+}
+
+.report-panel .form-compact {
+    min-width: 0;
+}
+
+.report-panel .table-wrap {
+    max-width: 100%;
+}
+
+@media (max-width: 767px) {
+    .report-groups,
+    .report-tabs,
+    .report-panel .form-compact {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .report-groups .btn,
+    .report-tabs .btn,
+    .report-panel .form-compact .btn,
+    .report-panel .field-select-sm,
+    .report-panel .field-code,
+    .report-panel .field-grow {
+        flex: 1 1 auto;
+        width: 100%;
+        max-width: 100%;
+    }
+}
