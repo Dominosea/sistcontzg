@@ -120,6 +120,8 @@ Ejecutar en secuencia con PHP 8.3. Todas deben terminar en 0 FAIL.
 
 Suma esperada de este cierre: 106 PASS, 0 FAIL.
 
+Los SHA-256 de las migraciones `001` a `005`, `src/Domain/Money.php`, `src/Services/LedgerService.php` y `src/Services/PaymentService.php` están en `docs/SHA256SUMS_fase4.txt`.
+
 ## 6. Limpieza de humo
 
 - [ ] Autorizar `scripts/cleanup_smoke.php` solo en el entorno de ensayo

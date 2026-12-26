@@ -9,6 +9,21 @@ Este documento cierra la Fase 4A: inflación, reportes de cierre, snapshot y exp
 
 No se modificaron `database/migrations/001_phase1_core.sql`, `002_seed_catalogs.sql`, `003_phase2_taxes_ap_ar.sql`, `004_phase3_banking_assets.sql`, `005_phase4_inflation_reports.sql`, `src/Domain/Money.php`, `src/Services/LedgerService.php` ni `src/Services/PaymentService.php`. Tampoco se alteraron los contratos existentes de `api/*`.
 
+## Hashes SHA-256 verificados
+
+Fuente: `docs/SHA256SUMS_fase4.txt`.
+
+| Archivo | SHA-256 |
+|---|---|
+| `database/migrations/001_phase1_core.sql` | `FB8F03265FEE86D74B7DBEC36268CA7EE981B31F5DD0880360D54B581B9D9F1C` |
+| `database/migrations/002_seed_catalogs.sql` | `DA4727B264FB8108C9B4B86A2661475B0DDC5C79EF9565E4AA3471359FF36EC1` |
+| `database/migrations/003_phase2_taxes_ap_ar.sql` | `3252AD102C410AE3BDEC3D653F5C85016240668BA21B9643B1D8E8A6B6EB70C9` |
+| `database/migrations/004_phase3_banking_assets.sql` | `3F891FCC7994F67CC77F2020E04903C21B72DB159089FB194E2E16E419BE093F` |
+| `database/migrations/005_phase4_inflation_reports.sql` | `630FD21BE8D2697D6AF2B77718D819A842029ED2AB60E2612BE5FF6AC1705325` |
+| `src/Domain/Money.php` | `DB86234161812EA615D3C485FEF04225EB3E697EA2507D011013DA78F59C0F8A` |
+| `src/Services/LedgerService.php` | `40F057E234FAEC2027FB7CFBB52C4520E107C9C4AA91FF3ED859AEF7496B9187` |
+| `src/Services/PaymentService.php` | `72A88C6E96A774C9D348D17C7D76AA1DB5A770D1B59080EAF07A80F530CBDD68` |
+
 Quedan fuera de este cierre: imprenta digital autorizada por el SENIAT, API pública y webhooks.
 
 ## Pruebas CLI
