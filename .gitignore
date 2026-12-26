@@ -1,0 +1,24 @@
+﻿# Secretos y configuración local
+config/env.php
+*.env
+.env.*
+
+# Artefactos de liberación y respaldos locales
+dist/
+*.zip
+*.bak
+*.tmp
+*.cache
+
+# Caché, bloqueos y logs de pruebas
+cron/cache/*
+!cron/cache/.gitkeep
+cron/locks/*
+!cron/locks/.gitkeep
+database/tests/_*.log
+database/tests/_*.csv
+
+# Entorno Windows / IDE
+Thumbs.db
+desktop.ini
+.DS_Store

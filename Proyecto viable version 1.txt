@@ -1,0 +1,115 @@
+# Sistema contable multiempresa para Venezuela (nombre provisional: "Contaría")
+
+## 0. Instrucciones para el agente
+- Trabaja por fases. No avances a la siguiente fase hasta que la actual pase todos sus criterios de aceptación y sus tests.
+- Antes de cada fase, escribe un plan corto y lista los archivos que vas a crear.
+- Todo cálculo monetario usa Decimal / NUMERIC, nunca float.
+- Cada regla fiscal vive en un módulo configurable (tabla o archivo de config con vigencia por fecha). No pongas alícuotas ni plazos fijos en el código.
+- Escribe tests para cada regla contable. Cobertura mínima del 80% en el módulo de contabilidad.
+- Los textos de interfaz van en español (es-VE). Fechas dd/mm/aaaa. Montos con coma decimal.
+- Si una regla fiscal es dudosa, deja un TODO marcado `REVISAR_CONTADOR` y no inventes.
+
+## 1. Objetivo
+App web (responsive, PWA) de contabilidad para pymes y contadores venezolanos. Un usuario administra varias empresas desde una cuenta. Cumple VEN-NIF, el Código de Comercio y el SENIAT, con operaciones en Bs, USD y EUR.
+
+## 2. Usuarios y roles
+- Contador externo: accede a muchas empresas.
+- Dueño/administrador de empresa.
+- Operador: carga transacciones.
+- Auditor: solo lectura.
+Permisos por empresa (RBAC). Un usuario puede tener un rol distinto en cada empresa.
+
+## 3. Stack (decisión cerrada)
+- Backend: Django 5 + Django REST Framework, Python 3.12
+- Base de datos: PostgreSQL 16 con aislamiento por empresa (columna company_id en cada tabla + Row Level Security)
+- Frontend: React + TypeScript + Vite, TanStack Query, Tailwind, shadcn/ui
+- Colas y tareas: Celery + Redis (tasa BCV, cierres, reportes)
+- Auth: email + contraseña, 2FA TOTP, sesiones seguras
+- Despliegue: Docker Compose en desarrollo; un proveedor cloud con backups diarios en producción
+- Tests: pytest, Playwright para flujos críticos
+- CI: GitHub Actions (lint, tests, migraciones)
+
+## 4. Modelo de dominio (mínimo)
+- Company (RIF, razón social, moneda funcional [VES|USD], régimen: ordinario | contribuyente especial, aplica ajuste por inflación sí/no)
+- Membership (user, company, role)
+- Account (plan de cuentas jerárquico, tipo, monetaria sí/no, plantilla VEN-NIF precargada y editable)
+- FiscalPeriod (mes/año, estado: abierto | cerrado)
+- JournalEntry + JournalLine (débito/crédito en moneda de la operación, tasa usada, equivalente en Bs; entradas inmutables una vez publicadas; las correcciones se hacen con asiento de reverso)
+- ExchangeRate (moneda, fecha, tasa BCV, fuente, usuario si es manual)
+- Party (cliente/proveedor con RIF validado)
+- Invoice (compra/venta), InvoiceLine, Tax (IVA, IGTF), Withholding (retención IVA/ISLR)
+- Payment y asignación a facturas
+- BankAccount y BankStatementLine (conciliación)
+- FixedAsset y DepreciationSchedule
+- InflationIndex (INPC del BCV)
+- AuditLog (quién, qué, cuándo, antes/después)
+
+## 5. Reglas contables obligatorias
+1. Partida doble: la suma de débitos debe ser igual a la suma de créditos en Bs. Si no, rechazar.
+2. Asientos publicados no se editan ni se borran: solo se revierten.
+3. No se registra nada en períodos cerrados sin reabrir el período, y la reapertura queda en la bitácora.
+4. Los libros se llevan en Bs. Cada línea guarda el monto original, la moneda, la tasa y el monto en Bs.
+5. Al cierre, remedir las partidas monetarias en moneda extranjera con la tasa de cierre BCV y registrar el diferencial cambiario en resultados. Las partidas no monetarias conservan la tasa histórica.
+6. Numeración correlativa e ininterrumpida de asientos por empresa y año.
+7. Ajuste por inflación (módulo opcional por empresa) usando INPC; si la moneda funcional es USD, se desactiva.
+8. Todo documento fuente (factura, pago, nómina) genera su asiento automáticamente mediante plantillas configurables.
+
+## 6. Módulos por fase
+
+### Fase 1 – Núcleo contable (MVP)
+- Registro, login, 2FA, creación de empresas, roles
+- Plan de cuentas con plantilla
+- Asientos manuales, períodos, cierre
+- Tasa BCV: tarea diaria que la consulta y la guarda, con carga manual de respaldo
+- Libro Diario, Libro Mayor, Balance de Comprobación, Balance General, Estado de Resultados (PDF y Excel)
+- Bitácora de auditoría
+Aceptación: se puede llevar la contabilidad completa de una empresa de ejemplo en Bs y USD y los reportes cuadran.
+
+### Fase 2 – Compras, ventas e impuestos
+- Facturas de compra y venta, clientes y proveedores, CxC y CxP con antigüedad de saldos
+- IVA, retenciones de IVA e ISLR, IGTF
+- Libro de Compras y Libro de Ventas (formato SENIAT), comprobantes de retención
+- Calendario de obligaciones fiscales con alertas
+- Pagos con diferencial cambiario
+Aceptación: un mes de operaciones genera libros de IVA y asientos correctos, validados contra un caso real revisado por un contador.
+
+### Fase 3 – Banco, activos, presupuesto
+- Importación de estados de cuenta CSV/Excel y conciliación asistida
+- Activos fijos y depreciación mensual automática
+- Presupuesto vs real
+- Libro de Inventarios y Balances
+
+### Fase 4 – Inflación, integraciones, facturación
+- Ajuste por inflación VEN-NIF
+- Integración con una imprenta digital autorizada por el SENIAT para emitir facturas (no emitir facturas fiscales por cuenta propia)
+- API pública y webhooks; exportación de datos
+- Dashboard de indicadores
+
+## 7. Requisitos no funcionales
+- Multi-tenant seguro: test automático que verifica que un usuario no pueda leer datos de otra empresa.
+- Cifrado en tránsito (TLS) y en reposo; secretos solo en variables de entorno.
+- Backups diarios con prueba de restauración mensual documentada.
+- Rendimiento: reportes de un año con 100.000 asientos en menos de 5 s.
+- Accesibilidad básica (WCAG AA) y uso cómodo en móvil.
+- Exportación completa de los datos de la empresa por parte del cliente.
+- Logs estructurados y monitoreo de errores.
+
+## 8. Estructura del repositorio
+/backend (apps: accounts, companies, ledger, taxes, invoicing, banking, assets, reports)
+/frontend
+/docs (decisiones de arquitectura, reglas fiscales con fuente y fecha)
+/infra (docker-compose, CI)
+
+## 9. Primer entregable pedido al agente
+1. Crear la estructura, Docker Compose, CI y el esquema de base de datos de la Fase 1 con migraciones.
+2. Implementar el motor de asientos (partida doble, inmutabilidad, períodos, reverso) con tests.
+3. Implementar la API de empresas, cuentas y asientos con permisos por rol.
+4. Después, el frontend de login, selector de empresa y asientos.
+
+## 10. Fuera de alcance por ahora
+Nómina, inventarios valorizados, integraciones bancarias directas, app móvil nativa, emisión fiscal propia.
+
+## 11. Riesgos
+- Las normas del SENIAT cambian: mantener las reglas en configuración con vigencia y fuente.
+- Validación legal: un contador venezolano debe revisar las plantillas de asientos, los formatos de libros y las reglas de retención antes del lanzamiento.
+- Fuente de la tasa BCV: puede cambiar o fallar; usar caché y carga manual de respaldo.
